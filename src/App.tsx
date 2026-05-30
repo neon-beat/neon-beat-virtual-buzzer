@@ -22,7 +22,7 @@ function getOrCreateBuzzerId(): string {
 export default function App() {
   const [buzzerId, setBuzzerId] = useState<string>(() => getOrCreateBuzzerId());
 
-  const { status, lastPattern, buzz } = useBuzzerWs(buzzerId, API_BASE_URL);
+  const { status, lastPattern, buzz, select } = useBuzzerWs(buzzerId, API_BASE_URL);
   const { phase, pairingTeamId, pausedBuzzer, teams, sseConnected, question } = usePublicSse(API_BASE_URL);
 
   const handleReset = () => {
@@ -37,6 +37,7 @@ export default function App() {
       status={status}
       lastPattern={lastPattern}
       onBuzz={buzz}
+      onSelect={select}
       phase={phase}
       pairingTeamId={pairingTeamId}
       pausedBuzzer={pausedBuzzer}

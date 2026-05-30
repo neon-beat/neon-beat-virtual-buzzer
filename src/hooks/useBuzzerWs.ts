@@ -18,6 +18,7 @@ interface UseBuzzerWsReturn {
   status: WsStatus;
   lastPattern: BuzzerPattern | null;
   buzz: () => void;
+  select: (questionId: number, answerPosition: number) => void;
 }
 
 export function useBuzzerWs(buzzerId: string | null, apiBaseUrl: string): UseBuzzerWsReturn {
@@ -90,5 +91,17 @@ export function useBuzzerWs(buzzerId: string | null, apiBaseUrl: string): UseBuz
     wsRef.current.send(JSON.stringify({ type: 'buzz', id: buzzerId }));
   }, [buzzerId]);
 
-  return { status, lastPattern, buzz };
+  const select = useCallback((questionId: number, answerPosition: number) => {
+    if (!buzzerId || wsRef.current?.readyState !== WebSocket.OPEN) return;
+    wsRef.current.send(
+      JSON.stringify({
+        type: 'select',
+        id: buzzerId,
+        question_id: questionId,
+        answer_position: answerPosition,
+      })
+    );
+  }, [buzzerId]);
+
+  return { status, lastPattern, buzz, select };
 }

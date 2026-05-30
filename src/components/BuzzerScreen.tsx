@@ -8,6 +8,7 @@ interface BuzzerScreenProps {
   status: WsStatus;
   lastPattern: BuzzerPattern | null;
   onBuzz: () => void;
+  onSelect: (questionId: number, answerPosition: number) => void;
   phase: GamePhase;
   pairingTeamId: string | null;
   pausedBuzzer: string | null;
@@ -40,6 +41,7 @@ export default function BuzzerScreen({
   status,
   lastPattern,
   onBuzz,
+  onSelect,
   phase,
   pairingTeamId,
   pausedBuzzer,
@@ -89,6 +91,14 @@ export default function BuzzerScreen({
     setTimeout(() => setPressed(false), 280);
   }, [canBuzz, onBuzz]);
 
+  const handleSelect = useCallback((answerPosition: number) => {
+    if (!canBuzz) return;
+    if (!question || question.type !== 'multiple_choice' || question.response_type !== 'select') return;
+    onSelect(question.id, answerPosition);
+    setPressed(true);
+    setTimeout(() => setPressed(false), 280);
+  }, [canBuzz, onSelect, question]);
+
   // ── Multiple-choice answers ─────────────────────────────────────
   const isMultipleChoice = question?.type === 'multiple_choice' && question.response_type === 'select';
   const mcAnswers = isMultipleChoice && question.type === 'multiple_choice'
@@ -121,7 +131,7 @@ export default function BuzzerScreen({
         : 'Pairing in progress...';
       case 'playing': {
         if (isMultipleChoice && question.type === 'multiple_choice') return question.prompt;
-        return myTeam ? `Playing — ${myTeam.name}` : 'Playing';
+        return 'Playing';
       }
       case 'pause': return pausedBuzzer === buzzerId ? 'Your turn to answer!' : 'A team is answering...';
       case 'reveal': return 'Revealing answer...';
@@ -183,7 +193,7 @@ export default function BuzzerScreen({
                   className={`mc-button ${canBuzz ? 'mc-button--active' : 'mc-button--disabled'} ${pressed ? 'mc-button--pressed' : ''
                     }`}
                   style={canBuzz ? activeButtonStyle : undefined}
-                  onPointerDown={handleBuzz}
+                  onPointerDown={() => handleSelect(idx)}
                   disabled={!canBuzz}
                   aria-label={`Choice ${letter}: ${answer.text}`}
                 >

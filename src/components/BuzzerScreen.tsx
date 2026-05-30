@@ -90,7 +90,7 @@ export default function BuzzerScreen({
   }, [canBuzz, onBuzz]);
 
   // ── Multiple-choice answers ─────────────────────────────────────
-  const isMultipleChoice = question?.type === 'multiple_choice';
+  const isMultipleChoice = question?.type === 'multiple_choice' && question.response_type === 'select';
   const mcAnswers = isMultipleChoice && question.type === 'multiple_choice'
     ? Object.entries(question.answers).sort(([a], [b]) => Number(a) - Number(b))
     : [];
@@ -100,13 +100,13 @@ export default function BuzzerScreen({
     if (status === 'connecting') return '...';
     if (status === 'disconnected') return '✕';
     switch (buzzerState) {
-      case 'no_game':   return 'STAND BY';
-      case 'pairing':   return 'PAIR';
-      case 'ready':     return 'TEST';
-      case 'playing':   return 'BUZZ!';
+      case 'no_game': return 'STAND BY';
+      case 'pairing': return 'PAIR';
+      case 'ready': return 'TEST';
+      case 'playing': return 'BUZZ!';
       case 'answering': return 'GO!';
-      case 'waiting':   return 'WAIT';
-      case 'disabled':  return '—';
+      case 'waiting': return 'WAIT';
+      case 'disabled': return '—';
     }
   })();
 
@@ -114,8 +114,8 @@ export default function BuzzerScreen({
     if (status === 'connecting') return 'Connecting...';
     if (status === 'disconnected') return 'Reconnecting...';
     switch (phase) {
-      case 'idle':         return 'No game active';
-      case 'prep_ready':   return 'Warm-up — press to test your buzzer';
+      case 'idle': return 'No game active';
+      case 'prep_ready': return 'Warm-up — press to test your buzzer';
       case 'prep_pairing': return pairingTeam
         ? `Pairing — press to pair with "${pairingTeam.name}"`
         : 'Pairing in progress...';
@@ -123,9 +123,9 @@ export default function BuzzerScreen({
         if (isMultipleChoice && question.type === 'multiple_choice') return question.prompt;
         return myTeam ? `Playing — ${myTeam.name}` : 'Playing';
       }
-      case 'pause':   return pausedBuzzer === buzzerId ? 'Your turn to answer!' : 'A team is answering...';
-      case 'reveal':  return 'Revealing answer...';
-      case 'scores':  return 'Game over — scores!';
+      case 'pause': return pausedBuzzer === buzzerId ? 'Your turn to answer!' : 'A team is answering...';
+      case 'reveal': return 'Revealing answer...';
+      case 'scores': return 'Game over — scores!';
     }
   })();
 
@@ -148,9 +148,8 @@ export default function BuzzerScreen({
         <div className="connection-indicators">
           <span className={`dot ${sseConnected ? 'dot-ok' : 'dot-off'}`} title="SSE" />
           <span
-            className={`dot ${
-              status === 'connected' ? 'dot-ok' : status === 'connecting' ? 'dot-warn' : 'dot-off'
-            }`}
+            className={`dot ${status === 'connected' ? 'dot-ok' : status === 'connecting' ? 'dot-warn' : 'dot-off'
+              }`}
             title="WS"
           />
         </div>
@@ -181,9 +180,8 @@ export default function BuzzerScreen({
               return (
                 <button
                   key={key}
-                  className={`mc-button ${canBuzz ? 'mc-button--active' : 'mc-button--disabled'} ${
-                    pressed ? 'mc-button--pressed' : ''
-                  }`}
+                  className={`mc-button ${canBuzz ? 'mc-button--active' : 'mc-button--disabled'} ${pressed ? 'mc-button--pressed' : ''
+                    }`}
                   style={canBuzz ? activeButtonStyle : undefined}
                   onPointerDown={handleBuzz}
                   disabled={!canBuzz}
@@ -198,9 +196,8 @@ export default function BuzzerScreen({
         ) : (
           /* ── Big BUZZ button ──────────────────────────────── */
           <button
-            className={`buzz-button ${canBuzz ? 'buzz-button--active' : 'buzz-button--disabled'} ${
-              pressed ? 'buzz-button--pressed' : ''
-            }`}
+            className={`buzz-button ${canBuzz ? 'buzz-button--active' : 'buzz-button--disabled'} ${pressed ? 'buzz-button--pressed' : ''
+              }`}
             style={activeButtonStyle}
             onPointerDown={handleBuzz}
             disabled={!canBuzz}

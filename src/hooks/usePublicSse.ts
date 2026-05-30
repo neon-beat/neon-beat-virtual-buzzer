@@ -28,6 +28,7 @@ export interface MultipleChoiceQuestion {
   guess_duration_ms: number;
   prompt: string;
   url?: string;
+  response_type?: string;
   /** Keys are stringified u8 answer IDs (e.g. "0", "1", "2"). */
   answers: Record<string, MultipleChoiceAnswer>;
 }
@@ -46,6 +47,31 @@ interface UsePublicSseReturn {
   sseConnected: boolean;
   /** Current question from the most recent phase_changed that included one. */
   question: CurrentQuestion | null;
+}
+
+/** The server may return s/v as { source, parsedValue } objects instead of plain numbers. */
+type RawColorComponent = number | { parsedValue: number };
+interface RawTeam {
+  id: string;
+  buzzer_id: string | null;
+  name: string;
+  score: number;
+  color: { h: RawColorComponent; s: RawColorComponent; v: RawColorComponent };
+}
+
+function resolveColorComponent(c: RawColorComponent): number {
+  return typeof c === 'number' ? c : c.parsedValue;
+}
+
+function normalizeTeam(raw: RawTeam): TeamSummary {
+  return {
+    ...raw,
+    color: {
+      h: resolveColorComponent(raw.color.h),
+      s: resolveColorComponent(raw.color.s),
+      v: resolveColorComponent(raw.color.v),
+    },
+  };
 }
 
 export function usePublicSse(apiBaseUrl: string): UsePublicSseReturn {
@@ -74,6 +100,16 @@ export function usePublicSse(apiBaseUrl: string): UsePublicSseReturn {
         // Ignore events from a connection that was superseded (e.g. StrictMode remount)
         if (!mountedRef.current || sseRef.current !== sse) return;
         setSseConnected(true);
+
+        // Fetch current teams snapshot so we don't miss teams that paired before this connect
+        fetch(`${apiBaseUrl}/public/teams`)
+          .then((r) => r.ok ? r.json() : Promise.reject(r.status))
+          .then((data: { teams: RawTeam[] } | RawTeam[]) => {
+            if (!mountedRef.current) return;
+            const raw = Array.isArray(data) ? data : data.teams;
+            setTeams(raw.map(normalizeTeam));
+          })
+          .catch(() => { /* non-fatal — team events will fill the state */ });
       };
 
       sse.addEventListener('phase_changed', (e: MessageEvent) => {
@@ -85,6 +121,11 @@ export function usePublicSse(apiBaseUrl: string): UsePublicSseReturn {
           setPairingTeamId(data.pairing_team_id ?? null);
           setPausedBuzzer(data.paused_buzzer ?? null);
           setDegraded(data.degraded ?? false);
+
+          // Full teams snapshot included in phase_changed (e.g. on initial connect)
+          if (Array.isArray(data.teams)) {
+            setTeams((data.teams as RawTeam[]).map(normalizeTeam));
+          }
 
           // Clear question when returning to idle/scores; keep last known otherwise
           if (data.phase === 'idle' || data.phase === 'scores') {
@@ -99,8 +140,8 @@ export function usePublicSse(apiBaseUrl: string): UsePublicSseReturn {
         // Stale connection guard — ignore if superseded
         if (!mountedRef.current || sseRef.current !== sse) return;
         try {
-          const { team } = JSON.parse(e.data) as { team: TeamSummary };
-          setTeams((prev) => [...prev.filter((t) => t.id !== team.id), team]);
+          const { team } = JSON.parse(e.data) as { team: RawTeam };
+          setTeams((prev) => [...prev.filter((t) => t.id !== team.id), normalizeTeam(team)]);
         } catch { /* ignore */ }
       });
 
@@ -108,8 +149,8 @@ export function usePublicSse(apiBaseUrl: string): UsePublicSseReturn {
         // Stale connection guard — ignore if superseded
         if (!mountedRef.current || sseRef.current !== sse) return;
         try {
-          const { team } = JSON.parse(e.data) as { team: TeamSummary };
-          setTeams((prev) => prev.map((t) => (t.id === team.id ? team : t)));
+          const { team } = JSON.parse(e.data) as { team: RawTeam };
+          setTeams((prev) => prev.map((t) => (t.id === team.id ? normalizeTeam(team) : t)));
         } catch { /* ignore */ }
       });
 
@@ -119,6 +160,15 @@ export function usePublicSse(apiBaseUrl: string): UsePublicSseReturn {
         try {
           const { team_id } = JSON.parse(e.data) as { team_id: string };
           setTeams((prev) => prev.filter((t) => t.id !== team_id));
+        } catch { /* ignore */ }
+      });
+
+      sse.addEventListener('score_adjustment', (e: MessageEvent) => {
+        // Stale connection guard — ignore if superseded
+        if (!mountedRef.current || sseRef.current !== sse) return;
+        try {
+          const team = normalizeTeam(JSON.parse(e.data) as RawTeam);
+          setTeams((prev) => prev.map((t) => (t.id === team.id ? team : t)));
         } catch { /* ignore */ }
       });
 

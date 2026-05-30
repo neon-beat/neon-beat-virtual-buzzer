@@ -59,6 +59,8 @@ interface RawTeam {
   color: { h: RawColorComponent; s: RawColorComponent; v: RawColorComponent };
 }
 
+type TeamEventPayload = RawTeam | { team: RawTeam };
+
 function resolveColorComponent(c: RawColorComponent): number {
   return typeof c === 'number' ? c : c.parsedValue;
 }
@@ -72,6 +74,18 @@ function normalizeTeam(raw: RawTeam): TeamSummary {
       v: resolveColorComponent(raw.color.v),
     },
   };
+}
+
+function extractTeam(payload: TeamEventPayload): RawTeam {
+  return 'team' in payload ? payload.team : payload;
+}
+
+function upsertTeam(prev: TeamSummary[], team: TeamSummary): TeamSummary[] {
+  const idx = prev.findIndex((t) => t.id === team.id);
+  if (idx === -1) return [...prev, team];
+  const next = [...prev];
+  next[idx] = team;
+  return next;
 }
 
 export function usePublicSse(apiBaseUrl: string): UsePublicSseReturn {
@@ -90,6 +104,17 @@ export function usePublicSse(apiBaseUrl: string): UsePublicSseReturn {
   useEffect(() => {
     mountedRef.current = true;
 
+    const fetchTeamsSnapshot = () => {
+      fetch(`${apiBaseUrl}/public/teams`)
+        .then((r) => r.ok ? r.json() : Promise.reject(r.status))
+        .then((data: { teams: RawTeam[] } | RawTeam[]) => {
+          if (!mountedRef.current) return;
+          const raw = Array.isArray(data) ? data : data.teams;
+          setTeams(raw.map(normalizeTeam));
+        })
+        .catch(() => { /* non-fatal — team events will fill the state */ });
+    };
+
     const connect = () => {
       if (!mountedRef.current) return;
 
@@ -102,14 +127,7 @@ export function usePublicSse(apiBaseUrl: string): UsePublicSseReturn {
         setSseConnected(true);
 
         // Fetch current teams snapshot so we don't miss teams that paired before this connect
-        fetch(`${apiBaseUrl}/public/teams`)
-          .then((r) => r.ok ? r.json() : Promise.reject(r.status))
-          .then((data: { teams: RawTeam[] } | RawTeam[]) => {
-            if (!mountedRef.current) return;
-            const raw = Array.isArray(data) ? data : data.teams;
-            setTeams(raw.map(normalizeTeam));
-          })
-          .catch(() => { /* non-fatal — team events will fill the state */ });
+        fetchTeamsSnapshot();
       };
 
       sse.addEventListener('phase_changed', (e: MessageEvent) => {
@@ -140,8 +158,8 @@ export function usePublicSse(apiBaseUrl: string): UsePublicSseReturn {
         // Stale connection guard — ignore if superseded
         if (!mountedRef.current || sseRef.current !== sse) return;
         try {
-          const { team } = JSON.parse(e.data) as { team: RawTeam };
-          setTeams((prev) => [...prev.filter((t) => t.id !== team.id), normalizeTeam(team)]);
+          const team = normalizeTeam(extractTeam(JSON.parse(e.data) as TeamEventPayload));
+          setTeams((prev) => upsertTeam(prev, team));
         } catch { /* ignore */ }
       });
 
@@ -149,8 +167,8 @@ export function usePublicSse(apiBaseUrl: string): UsePublicSseReturn {
         // Stale connection guard — ignore if superseded
         if (!mountedRef.current || sseRef.current !== sse) return;
         try {
-          const { team } = JSON.parse(e.data) as { team: RawTeam };
-          setTeams((prev) => prev.map((t) => (t.id === team.id ? normalizeTeam(team) : t)));
+          const team = normalizeTeam(extractTeam(JSON.parse(e.data) as TeamEventPayload));
+          setTeams((prev) => upsertTeam(prev, team));
         } catch { /* ignore */ }
       });
 
@@ -168,7 +186,7 @@ export function usePublicSse(apiBaseUrl: string): UsePublicSseReturn {
         if (!mountedRef.current || sseRef.current !== sse) return;
         try {
           const team = normalizeTeam(JSON.parse(e.data) as RawTeam);
-          setTeams((prev) => prev.map((t) => (t.id === team.id ? team : t)));
+          setTeams((prev) => upsertTeam(prev, team));
         } catch { /* ignore */ }
       });
 
@@ -184,6 +202,8 @@ export function usePublicSse(apiBaseUrl: string): UsePublicSseReturn {
       };
     };
 
+    // Initial load: hydrate teams before SSE is established.
+    fetchTeamsSnapshot();
     connect();
 
     return () => {

@@ -56,8 +56,10 @@ export default function BuzzerScreen({
   const animRef = useRef<HTMLDivElement>(null);
   useBuzzerAnimation(animRef, lastPattern);
 
-  const myTeam = teams.find((t) => t.buzzer_id === buzzerId) ?? null;
+  const normalizedBuzzerId = buzzerId.trim().toLowerCase();
+  const myTeam = teams.find((t) => (t.buzzer_id ?? '').trim().toLowerCase() === normalizedBuzzerId) ?? null;
   const pairingTeam = pairingTeamId ? (teams.find((t) => t.id === pairingTeamId) ?? null) : null;
+  const canChangeId = !myTeam;
 
   const buzzerState: BuzzerState = (() => {
     if (status !== 'connected') return 'disabled';
@@ -221,7 +223,17 @@ export default function BuzzerScreen({
       {/* Footer */}
       <footer className="buzzer-footer">
         <span className="buzzer-id">ID: {buzzerId}</span>
-        <button className="btn-link" onClick={onReset}>Change ID</button>
+        <button
+          className="btn-link"
+          onClick={() => {
+            if (!canChangeId) return;
+            onReset();
+          }}
+          disabled={!canChangeId}
+          title={canChangeId ? 'Generate a new buzzer ID' : 'Cannot change ID while paired'}
+        >
+          Change ID
+        </button>
       </footer>
     </div>
   );

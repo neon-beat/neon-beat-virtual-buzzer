@@ -2,6 +2,7 @@ import { useRef, useCallback, useState } from 'react';
 import type { BuzzerPattern, WsStatus } from '../hooks/useBuzzerWs';
 import type { GamePhase, TeamSummary, CurrentQuestion } from '../hooks/usePublicSse';
 import { useBuzzerAnimation } from '../hooks/useBuzzerAnimation';
+import logo from '../logo.png';
 
 interface BuzzerScreenProps {
   buzzerId: string;
@@ -156,7 +157,7 @@ export default function BuzzerScreen({
     <div className="buzzer-screen">
       {/* Header */}
       <header className="buzzer-header">
-        <img src="/logo.png" alt="Neon Beat" className="buzzer-logo" />
+        <img src={logo} alt="Neon Beat" className="buzzer-logo" />
         <div className="connection-indicators">
           <span className={`dot ${sseConnected ? 'dot-ok' : 'dot-off'}`} title="SSE" />
           <span
